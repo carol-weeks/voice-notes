@@ -1,0 +1,3 @@
+#!/usr/bin/env bash
+# Stand-in for speech: writes what would be said to a log instead of talking.
+echo "$*" >> "$VN_SPEECH_LOG"

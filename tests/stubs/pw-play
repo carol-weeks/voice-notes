@@ -1,0 +1,3 @@
+#!/usr/bin/env bash
+# Stand-in for sound player: logs the file to a log instead of talking.
+echo "$*" >> "$VN_SPEECH_LOG"

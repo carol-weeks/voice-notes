@@ -1,0 +1,15 @@
+[Desktop Entry]
+Type=Application
+Name=Voice Notes
+GenericName=Note Taker and Dictation
+Comment=Jot down or dictate notes and ideas. Speech is turned into text on this computer.
+Exec=voice-notes
+Icon=accessories-text-editor
+Terminal=false
+Categories=Utility;TextEditor;GTK;
+Keywords=notes;memo;dictate;dictation;voice;speech;ideas;jot;whisper;
+Actions=dictate;
+
+[Desktop Action dictate]
+Name=Dictate a note now
+Exec=voice-notes --dictate-now

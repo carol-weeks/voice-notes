@@ -1,0 +1,89 @@
+"""Tests for Voice Notes storage and helpers. Uses a private temporary folder."""
+import os
+import sys
+import tempfile
+import unittest
+import wave
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
+TMP = tempfile.mkdtemp(prefix="vn-test-")
+os.environ["VOICE_NOTES_DIR"] = os.path.join(TMP, "notes")
+os.environ["XDG_DATA_HOME"] = os.path.join(TMP, "data")
+os.environ["XDG_CONFIG_HOME"] = os.path.join(TMP, "config")
+os.environ["VOICE_NOTES_QUIET"] = "1"
+import notes_core as core  # noqa: E402
+
+
+def silent_wav(path, secs):
+    with wave.open(path, "wb") as w:
+        w.setnchannels(1); w.setsampwidth(2); w.setframerate(16000)
+        w.writeframes(b"\0\0" * int(16000 * secs))
+
+
+class Core(unittest.TestCase):
+    def test_add_list_search_delete_restore(self):
+        a = core.add_note("Buy milk\nand eggs\n")
+        b = core.add_note("Game idea: a talking garden\n")
+        os.utime(a, (1, 1))
+        notes = core.list_notes()
+        self.assertEqual([n.path for n in notes][:2], [b, a])
+        self.assertEqual(notes[0].title, "Game idea: a talking garden")
+        self.assertEqual([n.path for n in core.list_notes("EGGS milk")], [a])
+        self.assertEqual(core.list_notes("nothing here"), [])
+        silent_wav(a[:-4] + ".wav", 0.5)
+        gone = core.delete_note(a)
+        self.assertTrue(os.path.exists(gone) and os.path.exists(gone[:-4] + ".wav"))
+        self.assertNotIn(a, [n.path for n in core.list_notes()])
+        back = core.restore_note(gone)
+        self.assertTrue(os.path.exists(back[:-4] + ".wav"))
+
+    def test_unique_paths(self):
+        p1 = core.add_note("one")
+        p2 = core.add_note("two")
+        self.assertNotEqual(p1, p2)
+
+    def test_title(self):
+        self.assertEqual(core.title_of("\n\n  Hello  \nworld"), "Hello")
+        self.assertEqual(core.title_of("   "), "Empty note")
+        self.assertTrue(core.title_of("x" * 100).endswith("..."))
+
+    def test_join_text(self):
+        self.assertEqual(core.join_text("", 0, " hello "), ("hello", 5))
+        self.assertEqual(core.join_text("Hi", 2, "there"), ("Hi there", 8))
+        self.assertEqual(core.join_text("ab", 1, "X"), ("a X b", 3))
+        self.assertEqual(core.join_text("Hi\n", 3, "x"), ("Hi\nx", 4))
+        self.assertEqual(core.join_text("Hi", 2, "  "), ("Hi", 2))
+
+    def test_clean_transcript(self):
+        raw = " [BLANK_AUDIO]\n Hello there.\n (music playing)\n  How are you? \n"
+        self.assertEqual(core.clean_transcript(raw), "Hello there. How are you?")
+
+    def test_append_wav(self):
+        a, b = os.path.join(TMP, "a.wav"), os.path.join(TMP, "b.wav")
+        silent_wav(b, 1.0)
+        core.append_wav(a, b)
+        core.append_wav(a, b)
+        self.assertAlmostEqual(core.wav_seconds(a), 2.0, places=2)
+
+    def test_settings(self):
+        s = core.load_settings()
+        self.assertEqual(s["model"], "base.en")
+        s["model"] = "small.en"; s["junk"] = 1
+        core.save_settings(s)
+        again = core.load_settings()
+        self.assertEqual(again["model"], "small.en")
+        self.assertNotIn("junk", again)
+
+    def test_tone_is_24bit_48k(self):
+        with wave.open(core.tone_path("start")) as w:
+            self.assertEqual((w.getsampwidth(), w.getframerate()), (3, 48000))
+
+    def test_friendly_time(self):
+        import time
+        now = time.time()
+        self.assertTrue(core.friendly_time(now, now).startswith("today"))
+        self.assertTrue(core.friendly_time(now - 86400, now).startswith("yesterday"))
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=1)

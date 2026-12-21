@@ -1,0 +1,6 @@
+#!/usr/bin/env bash
+# Stand-in microphone: "records" the sample speech file, then waits to be stopped.
+for last; do :; done
+cp "$VN_SAMPLE" "$last"
+trap 'exit 0' INT TERM
+while :; do sleep 0.1; done
