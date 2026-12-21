@@ -71,7 +71,8 @@ Better recognition
 
 From a terminal
   voice-notes --dictate-now opens the window and starts listening at once.
-  This is handy for a keyboard shortcut.
+  On Sona, Super V does this from anywhere, if the shortcut is set up
+  (see the read-me). Press Super V again to stop.
   voice-notes --add "buy milk" saves a quick note without a window.
 """
 

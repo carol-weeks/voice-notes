@@ -50,7 +50,18 @@ model (small.en, 488 megabytes) or a faster one (tiny.en).
     voice-notes --list           list notes, newest first
 
 `voice-notes --dictate-now` is good for a keyboard shortcut. If Voice Notes
-is already open it starts dictating in that window.
+is already open it starts dictating in that window, and pressed again it
+stops.
+
+## A shortcut key on Sona
+
+To start dictating from anywhere with Super+V, run these two lines once:
+
+    dconf write /org/mate/marco/keybinding-commands/command-12 "'$HOME/.local/share/voice-notes/app/bin/voice-notes --dictate-now'"
+    dconf write /org/mate/marco/global-keybindings/run-command-12 "'<Mod4>v'"
+
+Press Super+V to start, and Super+V again to stop. You can change the key
+in MATE's Keyboard Shortcuts.
 
 ## Tests
 
