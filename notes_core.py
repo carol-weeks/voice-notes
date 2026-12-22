@@ -23,7 +23,7 @@ from dataclasses import dataclass
 from datetime import datetime
 
 APP_NAME = "Voice Notes"
-VERSION = "1.1.0"
+VERSION = "1.2.0"
 
 # Speech models, smallest first. All work offline once downloaded.
 MODELS = {
@@ -95,6 +95,7 @@ class Note:
     path: str
     title: str
     modified: float
+    words: int = 0
 
     @property
     def audio_path(self) -> str:
@@ -143,9 +144,16 @@ def read_note(path: str) -> str:
 
 
 def list_notes(query: str = "") -> list[Note]:
-    folder = notes_dir()
+    notes = _notes_in(notes_dir(), query)
+    notes.sort(key=lambda n: n.modified, reverse=True)
+    return notes
+
+
+def _notes_in(folder: str, query: str = "") -> list[Note]:
     words = query.lower().split()
     notes = []
+    if not os.path.isdir(folder):
+        return notes
     for name in os.listdir(folder):
         if not name.endswith(".txt"):
             continue
@@ -155,9 +163,56 @@ def list_notes(query: str = "") -> list[Note]:
         text = read_note(path)
         if words and not all(w in text.lower() for w in words):
             continue
-        notes.append(Note(path, title_of(text), os.path.getmtime(path)))
-    notes.sort(key=lambda n: n.modified, reverse=True)
+        notes.append(Note(path, title_of(text), os.path.getmtime(path), len(text.split())))
     return notes
+
+
+# ---------------------------------------------------------------- the Note Library
+
+SHELVES = {
+    "all": "All notes",
+    "recordings": "Notes with recordings",
+    "deleted": "Deleted notes",
+}
+SORTS = {
+    "newest": "Newest first",
+    "oldest": "Oldest first",
+    "name": "By name, A to Z",
+    "longest": "Longest first",
+}
+
+
+def deleted_dir() -> str:
+    return os.path.join(notes_dir(), "Deleted")
+
+
+def library(shelf: str = "all", sort: str = "newest", query: str = "") -> list[Note]:
+    """The notes on one shelf of the Note Library, in the order asked for."""
+    folder = deleted_dir() if shelf == "deleted" else notes_dir()
+    notes = _notes_in(folder, query)
+    if shelf == "recordings":
+        notes = [n for n in notes if n.has_audio]
+    if sort == "name":
+        notes.sort(key=lambda n: n.title.lower())
+    elif sort == "longest":
+        notes.sort(key=lambda n: n.words, reverse=True)
+    else:
+        notes.sort(key=lambda n: n.modified, reverse=(sort != "oldest"))
+    return notes
+
+
+def restore_note(path: str) -> str:
+    """Moves a deleted note (and its recording) back. Returns its new path."""
+    target = os.path.join(notes_dir(), os.path.basename(path))
+    stem, n = os.path.splitext(target)[0], 2
+    while os.path.exists(target) or os.path.exists(os.path.splitext(target)[0] + ".wav"):
+        target = f"{stem} ({n}).txt"
+        n += 1
+    audio = os.path.splitext(path)[0] + ".wav"
+    shutil.move(path, target)
+    if os.path.exists(audio):
+        shutil.move(audio, os.path.splitext(target)[0] + ".wav")
+    return target
 
 
 def new_note_path() -> str:

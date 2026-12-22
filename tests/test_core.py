@@ -91,6 +91,29 @@ class Core(unittest.TestCase):
         long = " ".join(["word"] * 200)
         self.assertTrue(all(len(p) <= 305 for p in core.sentences(long)))
 
+    def test_library_shelves_and_restore(self):
+        import time
+        a = core.add_note("Banana bread recipe\nflour sugar eggs bananas")
+        time.sleep(0.01)
+        b = core.add_note("Apple list")
+        with open(b[:-4] + ".wav", "wb") as f:
+            f.write(b"")
+        names = lambda shelf, sort="newest": [n.title for n in core.library(shelf, sort)]
+        self.assertEqual(names("all")[:2], ["Apple list", "Banana bread recipe"])
+        self.assertEqual(names("all", "oldest")[-2:], ["Banana bread recipe", "Apple list"])
+        self.assertIn("Apple list", names("recordings"))
+        self.assertNotIn("Banana bread recipe", names("recordings"))
+        self.assertEqual(core.library("all", "longest")[0].title, "Banana bread recipe")
+        self.assertEqual([n.title for n in core.library("all", query="flour")],
+                         ["Banana bread recipe"])
+        gone = core.delete_note(a)
+        self.assertIn("Banana bread recipe", names("deleted"))
+        self.assertNotIn("Banana bread recipe", names("all"))
+        back = core.restore_note(gone)
+        self.assertTrue(os.path.exists(back))
+        self.assertIn("Banana bread recipe", names("all"))
+        self.assertNotIn("Banana bread recipe", names("deleted"))
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=1)

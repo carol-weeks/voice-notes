@@ -2,7 +2,7 @@
 
 pkgs.python3Packages.buildPythonApplication {
   pname = "voice-notes";
-  version = "1.1.0";
+  version = "1.2.0";
   format = "other";
   src = pkgs.lib.cleanSource ./.;
   nativeBuildInputs = [ pkgs.wrapGAppsHook3 pkgs.gobject-introspection ];

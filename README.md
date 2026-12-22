@@ -25,6 +25,12 @@ is needed.
   also save by themselves as you type.
 - Control R or Read aloud: hear the open note. Control R again stops after
   the sentence being read.
+- Control Shift L or the Note Library button: browse all your notes in one
+  place, like books on shelves. Choose a shelf (all notes, notes with
+  recordings, or deleted notes), sort them (newest, oldest, by name or
+  longest), find words, and see each note's date, length and whether it has
+  a recording, with a preview of the whole note. Enter opens a note, Control
+  R reads it aloud, and on the Deleted notes shelf you can restore a note.
 - Control Page Down and Control Page Up: go to the next (older) or previous
   (newer) saved note. Each says its name and date.
 - Control D or F5: start dictating. You hear a rising beep. Speak.

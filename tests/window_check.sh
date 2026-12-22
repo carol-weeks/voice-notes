@@ -33,6 +33,11 @@ dbus-run-session -- bash -c '
   xdotool key ctrl+Page_Down; sleep 1
   xdotool key ctrl+Page_Up; sleep 1
   xdotool key ctrl+r; sleep 2
+  xdotool key ctrl+shift+l; sleep 2
+  L=$(xdotool search --name "^Note Library$" | head -1)
+  [ -n "$L" ] && xdotool windowfocus --sync $L
+  xdotool key Down; sleep 1
+  xdotool key Return; sleep 2
   xdotool key ctrl+q; sleep 1
   kill $APID 2>/dev/null; wait $APID 2>/dev/null; exit 0
 ' "$APP" || fail=1
@@ -47,6 +52,8 @@ grep -q "Saved" "$T/speech.log" || fail=1
 grep -q "Note 2 of 2" "$T/speech.log" || fail=1
 grep -q "Note 1 of 2" "$T/speech.log" || fail=1
 grep -q "^-w -- Second idea" "$T/speech.log" || fail=1
+grep -q "All notes: 2 notes" "$T/speech.log" || fail=1
+grep -q "Opened Shopping list" "$T/speech.log" || fail=1
 [ $fail = 0 ] && echo "WINDOW TEST PASSED" || echo "WINDOW TEST FAILED"
 rm -rf "$T"
 exit $fail
