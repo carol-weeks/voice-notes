@@ -23,7 +23,7 @@ from dataclasses import dataclass
 from datetime import datetime
 
 APP_NAME = "Voice Notes"
-VERSION = "1.0.0"
+VERSION = "1.1.0"
 
 # Speech models, smallest first. All work offline once downloaded.
 MODELS = {
@@ -441,3 +441,30 @@ def speak(message: str) -> None:
     if shutil.which("spd-say"):
         subprocess.Popen(["spd-say", "--", message], stdout=subprocess.DEVNULL,
                          stderr=subprocess.DEVNULL)
+
+
+def sentences(text: str, longest: int = 300) -> list[str]:
+    """Splits a note into short pieces to read aloud one after another, so
+    reading can stop between them without cutting off anyone else's speech."""
+    pieces = []
+    for line in text.splitlines():
+        line = line.strip()
+        if not line:
+            continue
+        current = ""
+        for word in line.split():
+            current = f"{current} {word}" if current else word
+            if word[-1] in ".!?" or len(current) >= longest:
+                pieces.append(current)
+                current = ""
+        if current:
+            pieces.append(current)
+    return pieces
+
+
+def speak_and_wait(message: str) -> None:
+    """Says one piece and returns when it has been said."""
+    if os.environ.get("VOICE_NOTES_QUIET") or not shutil.which("spd-say"):
+        return
+    subprocess.run(["spd-say", "-w", "--", message], stdout=subprocess.DEVNULL,
+                   stderr=subprocess.DEVNULL)

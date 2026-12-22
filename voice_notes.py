@@ -37,6 +37,18 @@ Voice Notes keeps your notes and ideas. Type them, or speak them.
 Everything you say is turned into text on this computer. Nothing is sent
 to the internet. Notes are saved by themselves as you go.
 
+Saving and reviewing your notes
+  Every note is saved by itself as you type or dictate. Press Control S
+  or the Save button to save now and hear the note's name.
+  Control L goes to the list of your notes, newest first. Use the arrow
+  keys to move through them; each one opens as you reach it. Press Enter
+  to go to its text.
+  From anywhere, Control Page Down goes to the next (older) note and
+  Control Page Up to the previous (newer) one. Each says its name and date.
+  Control R reads the open note aloud. Press Control R again to stop
+  after the sentence being read.
+  Control F searches all your notes for words.
+
 Dictating
   Press Control D (or F5). You hear a rising beep. Speak.
   Press Control D again to stop. You hear a falling beep.
@@ -50,6 +62,9 @@ Keys
   Escape           cancel dictating
   Control P        play or stop the note's recording
   Control S        save now (notes also save by themselves)
+  Control R        read the note aloud, or stop reading
+  Control Page Down  next (older) note
+  Control Page Up    previous (newer) note
   Control F        search notes
   Control L        go to the list of notes
   Control E        go to the note text
@@ -228,6 +243,7 @@ def run_window(dictate_now: bool) -> int:
             self.busy = False
             self.save_timer = 0
             self.loading = False
+            self.reading = False
 
             outer = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6, border_width=8)
             self.add(outer)
@@ -243,10 +259,13 @@ def run_window(dictate_now: bool) -> int:
                 return b
 
             button("_New note", self.new_note, "New note (Control N)")
+            button("_Save", lambda: self.save_now(announce=True), "Save now (Control S)")
             self.dictate_btn = button("_Dictate", self.toggle_dictation,
                                       "Start or stop dictating (Control D)")
             self.play_btn = button("_Play recording", self.toggle_play,
                                    "Play the note's recording (Control P)")
+            self.read_btn = button("_Read aloud", self.toggle_reading,
+                                   "Read the note aloud, or stop (Control R)")
             button("De_lete note", self.delete_note, "Delete the note (Delete key in the list)")
             button("Se_ttings", self.open_settings, "Settings (Control comma)")
             button("_Help", self.show_help, "Help (F1)")
@@ -302,8 +321,13 @@ def run_window(dictate_now: bool) -> int:
             self.reload()
             self.new_note(announce=False)
             count = len(core.list_notes())
-            self.set_status(f"New note. {count} notes saved. "
-                            "Type, or press Control D to dictate. F1 for help.")
+            if count:
+                self.set_status(f"New note. You have {count} saved "
+                                f"note{'' if count == 1 else 's'}. Control L for the list, "
+                                "Control D to dictate. F1 for help.")
+            else:
+                self.set_status("New note. Type, or press Control D to dictate. "
+                                "Notes save by themselves. F1 for help.")
             self.show_all()
             self.update_buttons()
             if dictate_now:
@@ -388,13 +412,67 @@ def run_window(dictate_now: bool) -> int:
                 core.save_note(self.current, text)
                 self.update_row(self.current)
             if announce:
-                self.set_status("Saved.", say=True)
+                if self.current is None:
+                    self.set_status("Nothing to save yet. This note is empty.", say=True)
+                else:
+                    count = len(core.list_notes())
+                    self.set_status(f"Saved: {core.title_of(text)}. You have {count} "
+                                    f"saved note{'' if count == 1 else 's'}.", say=True)
+            return False
+
+        # ------------------------------------------------ reviewing
+        def step_note(self, direction):
+            """Opens the next (1, older) or previous (-1, newer) note in the list."""
+            self.save_now()
+            paths = [row[1] for row in self.store]
+            if not paths:
+                self.set_status("You have no saved notes yet.", say=True)
+                return
+            if self.current in paths:
+                index = paths.index(self.current) + direction
+            else:
+                index = 0 if direction > 0 else len(paths) - 1
+            if not 0 <= index < len(paths):
+                self.set_status("That was the last note." if direction > 0
+                                else "That was the first note.", say=True)
+                return
+            row = self.store[index]
+            self.view.get_selection().select_iter(row.iter)
+            self.view.scroll_to_cell(row.path, None, False, 0, 0)
+            self.set_status(f"Note {index + 1} of {len(paths)}: {row[0]}.", say=True)
+
+        def toggle_reading(self):
+            if self.reading:
+                self.reading = False
+                self.set_status("Reading stops after this sentence.")
+                return
+            pieces = core.sentences(self.note_text())
+            if not pieces:
+                self.set_status("This note is empty. Nothing to read.", say=True)
+                return
+            self.reading = True
+            self.read_btn.set_label("Stop _reading")
+            self.set_status("Reading the note. Control R stops.")
+
+            def work():
+                for piece in pieces:
+                    if not self.reading:
+                        break
+                    core.speak_and_wait(piece)
+                GLib.idle_add(self.reading_done)
+
+            threading.Thread(target=work, daemon=True).start()
+
+        def reading_done(self):
+            self.reading = False
+            self.read_btn.set_label("_Read aloud")
             return False
 
         # ------------------------------------------------ actions
         def new_note(self, announce=True):
             self.save_now()
             self.stop_play()
+            self.reading = False
             self.current = None
             self.view.get_selection().unselect_all()
             self.set_text("")
@@ -414,6 +492,7 @@ def run_window(dictate_now: bool) -> int:
                 return
             self.save_now()
             self.stop_play()
+            self.reading = False
             self.current = path
             self.set_text(core.read_note(path))
             self.update_buttons()
@@ -698,6 +777,12 @@ def run_window(dictate_now: bool) -> int:
                 self.toggle_play()
             elif key == Gdk.KEY_s:
                 self.save_now(announce=True)
+            elif key == Gdk.KEY_r:
+                self.toggle_reading()
+            elif key in (Gdk.KEY_Page_Down, Gdk.KEY_KP_Page_Down):
+                self.step_note(1)
+            elif key in (Gdk.KEY_Page_Up, Gdk.KEY_KP_Page_Up):
+                self.step_note(-1)
             elif key == Gdk.KEY_f:
                 self.search.grab_focus()
             elif key == Gdk.KEY_l:
@@ -717,6 +802,7 @@ def run_window(dictate_now: bool) -> int:
                 self.finish_on_close()
             self.save_now()
             self.stop_play()
+            self.reading = False
             return False
 
         def finish_on_close(self):

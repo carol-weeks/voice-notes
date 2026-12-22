@@ -21,6 +21,12 @@ is needed.
 ## How to use it
 
 - Control N: new note.
+- Control S or the Save button: save now and hear the note's name. Notes
+  also save by themselves as you type.
+- Control R or Read aloud: hear the open note. Control R again stops after
+  the sentence being read.
+- Control Page Down and Control Page Up: go to the next (older) or previous
+  (newer) saved note. Each says its name and date.
 - Control D or F5: start dictating. You hear a rising beep. Speak.
   Press Control D again to stop. The words are added where your cursor is
   and read out to you.

@@ -30,6 +30,9 @@ dbus-run-session -- bash -c '
   xdotool key ctrl+d; sleep 2; xdotool key ctrl+d; sleep 4
   xdotool key ctrl+n; xdotool type --delay 20 "Second idea"; sleep 2
   xdotool key ctrl+s; sleep 1
+  xdotool key ctrl+Page_Down; sleep 1
+  xdotool key ctrl+Page_Up; sleep 1
+  xdotool key ctrl+r; sleep 2
   xdotool key ctrl+q; sleep 1
   kill $APID 2>/dev/null; wait $APID 2>/dev/null; exit 0
 ' "$APP" || fail=1
@@ -41,6 +44,9 @@ grep -q "Shopping list" "$T"/notes/*.txt && grep -qi "milk" "$T"/notes/*.txt || 
 ls "$T"/notes/*.wav >/dev/null 2>&1 || fail=1
 grep -q "Second idea" "$T"/notes/*.txt || fail=1
 grep -q "Saved" "$T/speech.log" || fail=1
+grep -q "Note 2 of 2" "$T/speech.log" || fail=1
+grep -q "Note 1 of 2" "$T/speech.log" || fail=1
+grep -q "^-w -- Second idea" "$T/speech.log" || fail=1
 [ $fail = 0 ] && echo "WINDOW TEST PASSED" || echo "WINDOW TEST FAILED"
 rm -rf "$T"
 exit $fail

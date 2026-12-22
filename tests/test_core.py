@@ -84,6 +84,13 @@ class Core(unittest.TestCase):
         self.assertTrue(core.friendly_time(now, now).startswith("today"))
         self.assertTrue(core.friendly_time(now - 86400, now).startswith("yesterday"))
 
+    def test_sentences(self):
+        self.assertEqual(core.sentences("Buy milk. Call Carol!\n\nFix the sink"),
+                         ["Buy milk.", "Call Carol!", "Fix the sink"])
+        self.assertEqual(core.sentences("   \n"), [])
+        long = " ".join(["word"] * 200)
+        self.assertTrue(all(len(p) <= 305 for p in core.sentences(long)))
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=1)
