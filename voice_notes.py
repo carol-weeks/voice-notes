@@ -37,6 +37,31 @@ Voice Notes keeps your notes and ideas. Type them, or speak them.
 Everything you say is turned into text on this computer. Nothing is sent
 to the internet. Notes are saved by themselves as you go.
 
+Saving and reviewing your notes
+  Every note is saved by itself as you type or dictate. Press Control S
+  or the Save button to save now and hear the note's name.
+  Control L goes to the list of your notes, newest first. Use the arrow
+  keys to move through them; each one opens as you reach it. Press Enter
+  to go to its text.
+  From anywhere, Control Page Down goes to the next (older) note and
+  Control Page Up to the previous (newer) one. Each says its name and date.
+  Control R reads the open note aloud. Press Control R again to stop
+  after the sentence being read.
+  Control F searches all your notes for words.
+
+The Note Library
+  Press Control Shift L, or the Note Library button, to browse all your
+  notes in one place, like books on shelves.
+  Shelf (Alt H): All notes, Notes with recordings, or Deleted notes.
+  Sort (Alt T): newest first, oldest first, by name, or longest first.
+  Find (Alt F): show only notes with these words.
+  The list (Alt N) shows each note's name, date, number of words, and
+  whether it has a recording. The Preview (Alt P) shows the whole note.
+  Enter or Open note (Alt O) opens the note to read or change it.
+  Read aloud (Alt R or Control R) reads the chosen note; again stops.
+  On the Deleted notes shelf, Restore note (Alt E) brings a note back.
+  Escape or Close leaves the Library.
+
 Dictating
   Press Control D (or F5). You hear a rising beep. Speak.
   Press Control D again to stop. You hear a falling beep.
@@ -50,6 +75,10 @@ Keys
   Escape           cancel dictating
   Control P        play or stop the note's recording
   Control S        save now (notes also save by themselves)
+  Control R        read the note aloud, or stop reading
+  Control Shift L  open the Note Library
+  Control Page Down  next (older) note
+  Control Page Up    previous (newer) note
   Control F        search notes
   Control L        go to the list of notes
   Control E        go to the note text
@@ -216,6 +245,202 @@ def run_window(dictate_now: bool) -> int:
             out["play_tones"] = self.tones.get_active()
             return out
 
+    OPEN = 1
+
+    class LibraryDialog(Gtk.Dialog):
+        """The Note Library: every note on shelves, with a preview."""
+
+        def __init__(self, parent):
+            super().__init__(title="Note Library", transient_for=parent, modal=True)
+            self.set_default_size(900, 600)
+            self.reading = False
+            self.chosen: str | None = None
+            self.open_btn = self.add_button("_Open note", OPEN)
+            self.read_btn = Gtk.Button.new_with_mnemonic("_Read aloud")
+            self.read_btn.connect("clicked", lambda *_: self.toggle_reading())
+            self.get_action_area().pack_start(self.read_btn, False, False, 0)
+            self.restore_btn = Gtk.Button.new_with_mnemonic("R_estore note")
+            self.restore_btn.connect("clicked", lambda *_: self.restore())
+            self.get_action_area().pack_start(self.restore_btn, False, False, 0)
+            self.add_button("_Close", Gtk.ResponseType.CLOSE)
+
+            box = self.get_content_area()
+            box.set_spacing(6)
+            box.set_border_width(10)
+
+            row = Gtk.Box(spacing=6)
+            box.pack_start(row, False, False, 0)
+
+            def labelled(text, widget):
+                label = Gtk.Label(label=text, use_underline=True)
+                label.set_mnemonic_widget(widget)
+                row.pack_start(label, False, False, 0)
+                row.pack_start(widget, False, False, 0)
+
+            self.shelf = Gtk.ComboBoxText()
+            for key, name in core.SHELVES.items():
+                self.shelf.append(key, name)
+            self.shelf.set_active_id("all")
+            labelled("S_helf:", self.shelf)
+            self.sort = Gtk.ComboBoxText()
+            for key, name in core.SORTS.items():
+                self.sort.append(key, name)
+            self.sort.set_active_id("newest")
+            labelled("Sor_t:", self.sort)
+            self.find = Gtk.SearchEntry()
+            labelled("_Find:", self.find)
+            self.shelf.connect("changed", lambda *_: self.fill(say=True))
+            self.sort.connect("changed", lambda *_: self.fill(say=True))
+            self.find.connect("search-changed", lambda *_: self.fill())
+
+            paned = Gtk.Paned()
+            box.pack_start(paned, True, True, 0)
+
+            left = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
+            notes_label = Gtk.Label(label="_Notes on this shelf", use_underline=True, xalign=0)
+            left.pack_start(notes_label, False, False, 0)
+            # Name, date, words, recording, path
+            self.store = Gtk.ListStore(str, str, str, str, str)
+            self.view = Gtk.TreeView(model=self.store)
+            for i, title in enumerate(("Name", "Date", "Words", "Recording")):
+                self.view.append_column(Gtk.TreeViewColumn(title, Gtk.CellRendererText(), text=i))
+            self.view.set_search_column(0)
+            notes_label.set_mnemonic_widget(self.view)
+            self.view.get_accessible().set_name("Notes on this shelf")
+            self.view.get_selection().connect("changed", self.on_select)
+            self.view.connect("row-activated", lambda *_: self.open_chosen())
+            scroll = Gtk.ScrolledWindow()
+            scroll.set_size_request(480, -1)
+            scroll.add(self.view)
+            left.pack_start(scroll, True, True, 0)
+            paned.pack1(left, True, False)
+
+            right = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
+            preview_label = Gtk.Label(label="_Preview", use_underline=True, xalign=0)
+            right.pack_start(preview_label, False, False, 0)
+            self.preview = Gtk.TextView(editable=False, cursor_visible=True,
+                                        wrap_mode=Gtk.WrapMode.WORD_CHAR,
+                                        left_margin=6, right_margin=6)
+            preview_label.set_mnemonic_widget(self.preview)
+            self.preview.get_accessible().set_name("Preview")
+            scroll = Gtk.ScrolledWindow()
+            scroll.add(self.preview)
+            right.pack_start(scroll, True, True, 0)
+            paned.pack2(right, True, False)
+
+            self.status = Gtk.Label(xalign=0, selectable=True)
+            self.status.get_accessible().set_role(_status_role())
+            box.pack_start(self.status, False, False, 0)
+
+            self.connect("key-press-event", self.on_key)
+            self.connect("response", self.on_response)
+            self.fill()
+            self.show_all()
+            self.view.grab_focus()
+            core.speak(self.status.get_text()) if parent.settings["speak_messages"] else None
+
+        def path(self):
+            model, it = self.view.get_selection().get_selected()
+            return model[it][4] if it is not None else None
+
+        def deleted_shelf(self):
+            return self.shelf.get_active_id() == "deleted"
+
+        def fill(self, say=False):
+            self.reading = False
+            notes = core.library(self.shelf.get_active_id(), self.sort.get_active_id(),
+                                 self.find.get_text())
+            self.store.clear()
+            for n in notes:
+                self.store.append([n.title, n.when(), str(n.words),
+                                   "yes" if n.has_audio else "no", n.path])
+            shelf = core.SHELVES[self.shelf.get_active_id()]
+            count = len(notes)
+            what = f"{count} note{'' if count == 1 else 's'}" if count else "No notes"
+            hint = " Enter opens a note." if count and not self.deleted_shelf() else ""
+            if count and self.deleted_shelf():
+                hint = " Alt E restores a note."
+            self.status.set_text(f"{shelf}: {what}.{hint}")
+            if count:
+                self.view.get_selection().select_iter(self.store.get_iter_first())
+            else:
+                self.preview.get_buffer().set_text("")
+            self.update_buttons()
+            if say:
+                core.speak(self.status.get_text())
+
+        def update_buttons(self):
+            chosen = self.path() is not None
+            self.open_btn.set_sensitive(chosen and not self.deleted_shelf())
+            self.restore_btn.set_visible(self.deleted_shelf())
+            self.restore_btn.set_sensitive(chosen)
+            self.read_btn.set_sensitive(chosen or self.reading)
+            self.read_btn.set_label("Stop _reading" if self.reading else "_Read aloud")
+
+        def on_select(self, *_):
+            self.reading = False
+            path = self.path()
+            self.preview.get_buffer().set_text(core.read_note(path) if path else "")
+            self.update_buttons()
+
+        def open_chosen(self):
+            if self.path() and not self.deleted_shelf():
+                self.response(OPEN)
+
+        def on_response(self, _d, response):
+            self.reading = False
+            if response == OPEN:
+                self.chosen = self.path()
+
+        def toggle_reading(self):
+            if self.reading:
+                self.reading = False
+                self.update_buttons()
+                return
+            path = self.path()
+            pieces = core.sentences(core.read_note(path)) if path else []
+            if not pieces:
+                core.speak("This note is empty.")
+                return
+            self.reading = True
+            self.update_buttons()
+
+            def work():
+                for piece in pieces:
+                    if not self.reading:
+                        break
+                    core.speak_and_wait(piece)
+                GLib.idle_add(self.reading_done)
+
+            threading.Thread(target=work, daemon=True).start()
+
+        def reading_done(self):
+            self.reading = False
+            self.update_buttons()
+            return False
+
+        def restore(self):
+            path = self.path()
+            if not path:
+                return
+            title = core.title_of(core.read_note(path))
+            core.restore_note(path)
+            self.fill()
+            message = f"Restored {title}. It is back in All notes."
+            self.status.set_text(message)
+            core.speak(message)
+
+        def on_key(self, _w, event):
+            ctrl = bool(event.state & Gdk.ModifierType.CONTROL_MASK)
+            key = Gdk.keyval_to_lower(event.keyval)
+            if ctrl and key == Gdk.KEY_r:
+                self.toggle_reading()
+            elif ctrl and key == Gdk.KEY_f:
+                self.find.grab_focus()
+            else:
+                return False
+            return True
+
     class Window(Gtk.ApplicationWindow):
         def __init__(self, app):
             super().__init__(application=app, title="Voice Notes")
@@ -228,6 +453,7 @@ def run_window(dictate_now: bool) -> int:
             self.busy = False
             self.save_timer = 0
             self.loading = False
+            self.reading = False
 
             outer = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6, border_width=8)
             self.add(outer)
@@ -243,10 +469,15 @@ def run_window(dictate_now: bool) -> int:
                 return b
 
             button("_New note", self.new_note, "New note (Control N)")
+            button("_Save", lambda: self.save_now(announce=True), "Save now (Control S)")
+            button("Note L_ibrary", self.open_library,
+                   "Browse all your notes (Control Shift L)")
             self.dictate_btn = button("_Dictate", self.toggle_dictation,
                                       "Start or stop dictating (Control D)")
             self.play_btn = button("_Play recording", self.toggle_play,
                                    "Play the note's recording (Control P)")
+            self.read_btn = button("_Read aloud", self.toggle_reading,
+                                   "Read the note aloud, or stop (Control R)")
             button("De_lete note", self.delete_note, "Delete the note (Delete key in the list)")
             button("Se_ttings", self.open_settings, "Settings (Control comma)")
             button("_Help", self.show_help, "Help (F1)")
@@ -302,8 +533,13 @@ def run_window(dictate_now: bool) -> int:
             self.reload()
             self.new_note(announce=False)
             count = len(core.list_notes())
-            self.set_status(f"New note. {count} notes saved. "
-                            "Type, or press Control D to dictate. F1 for help.")
+            if count:
+                self.set_status(f"New note. You have {count} saved "
+                                f"note{'' if count == 1 else 's'}. Control L for the list, "
+                                "Control D to dictate. F1 for help.")
+            else:
+                self.set_status("New note. Type, or press Control D to dictate. "
+                                "Notes save by themselves. F1 for help.")
             self.show_all()
             self.update_buttons()
             if dictate_now:
@@ -388,13 +624,93 @@ def run_window(dictate_now: bool) -> int:
                 core.save_note(self.current, text)
                 self.update_row(self.current)
             if announce:
-                self.set_status("Saved.", say=True)
+                if self.current is None:
+                    self.set_status("Nothing to save yet. This note is empty.", say=True)
+                else:
+                    count = len(core.list_notes())
+                    self.set_status(f"Saved: {core.title_of(text)}. You have {count} "
+                                    f"saved note{'' if count == 1 else 's'}.", say=True)
+            return False
+
+        # ------------------------------------------------ reviewing
+        def open_library(self):
+            self.save_now()
+            self.reading = False
+            dialog = LibraryDialog(self)
+            dialog.run()
+            chosen = dialog.chosen
+            dialog.destroy()
+            # Restored notes come back to the list.
+            self.reload(keep=self.current)
+            if chosen:
+                self.open_path(chosen)
+            else:
+                self.set_status("Closed the Note Library.")
+
+        def open_path(self, path):
+            if self.search.get_text():
+                self.search.set_text("")
+            self.reload()
+            for row in self.store:
+                if row[1] == path:
+                    self.view.get_selection().select_iter(row.iter)
+                    self.view.scroll_to_cell(row.path, None, False, 0, 0)
+                    break
+            self.text.grab_focus()
+            self.set_status(f"Opened {core.title_of(self.note_text())}.", say=True)
+
+        def step_note(self, direction):
+            """Opens the next (1, older) or previous (-1, newer) note in the list."""
+            self.save_now()
+            paths = [row[1] for row in self.store]
+            if not paths:
+                self.set_status("You have no saved notes yet.", say=True)
+                return
+            if self.current in paths:
+                index = paths.index(self.current) + direction
+            else:
+                index = 0 if direction > 0 else len(paths) - 1
+            if not 0 <= index < len(paths):
+                self.set_status("That was the last note." if direction > 0
+                                else "That was the first note.", say=True)
+                return
+            row = self.store[index]
+            self.view.get_selection().select_iter(row.iter)
+            self.view.scroll_to_cell(row.path, None, False, 0, 0)
+            self.set_status(f"Note {index + 1} of {len(paths)}: {row[0]}.", say=True)
+
+        def toggle_reading(self):
+            if self.reading:
+                self.reading = False
+                self.set_status("Reading stops after this sentence.")
+                return
+            pieces = core.sentences(self.note_text())
+            if not pieces:
+                self.set_status("This note is empty. Nothing to read.", say=True)
+                return
+            self.reading = True
+            self.read_btn.set_label("Stop _reading")
+            self.set_status("Reading the note. Control R stops.")
+
+            def work():
+                for piece in pieces:
+                    if not self.reading:
+                        break
+                    core.speak_and_wait(piece)
+                GLib.idle_add(self.reading_done)
+
+            threading.Thread(target=work, daemon=True).start()
+
+        def reading_done(self):
+            self.reading = False
+            self.read_btn.set_label("_Read aloud")
             return False
 
         # ------------------------------------------------ actions
         def new_note(self, announce=True):
             self.save_now()
             self.stop_play()
+            self.reading = False
             self.current = None
             self.view.get_selection().unselect_all()
             self.set_text("")
@@ -414,6 +730,7 @@ def run_window(dictate_now: bool) -> int:
                 return
             self.save_now()
             self.stop_play()
+            self.reading = False
             self.current = path
             self.set_text(core.read_note(path))
             self.update_buttons()
@@ -690,6 +1007,8 @@ def run_window(dictate_now: bool) -> int:
                 self.show_help()
             elif ctrl and shift and key == Gdk.KEY_c:
                 self.copy_note()
+            elif ctrl and shift and key == Gdk.KEY_l:
+                self.open_library()
             elif not ctrl:
                 return False
             elif key == Gdk.KEY_n:
@@ -698,6 +1017,12 @@ def run_window(dictate_now: bool) -> int:
                 self.toggle_play()
             elif key == Gdk.KEY_s:
                 self.save_now(announce=True)
+            elif key == Gdk.KEY_r:
+                self.toggle_reading()
+            elif key in (Gdk.KEY_Page_Down, Gdk.KEY_KP_Page_Down):
+                self.step_note(1)
+            elif key in (Gdk.KEY_Page_Up, Gdk.KEY_KP_Page_Up):
+                self.step_note(-1)
             elif key == Gdk.KEY_f:
                 self.search.grab_focus()
             elif key == Gdk.KEY_l:
@@ -717,6 +1042,7 @@ def run_window(dictate_now: bool) -> int:
                 self.finish_on_close()
             self.save_now()
             self.stop_play()
+            self.reading = False
             return False
 
         def finish_on_close(self):
