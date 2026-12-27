@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Voice Notes</title>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; media-src 'self' file: blob: mediastream:; style-src 'self' 'unsafe-inline'">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<p id="status" role="status" aria-live="polite" class="status"></p>
+
+<main id="note-page">
+  <h1>Voice Notes</h1>
+  <p id="about"></p>
+  <div class="bar">
+    <button id="b-new">New note</button>
+    <button id="b-dictate">Dictate</button>
+    <button id="b-read">Read aloud</button>
+    <button id="b-record">Record</button>
+    <button id="b-play">Play recording</button>
+    <button id="b-library">Note Library</button>
+    <button id="b-newer">Newer note</button>
+    <button id="b-older">Older note</button>
+    <button id="b-copy">Copy the whole note</button>
+    <button id="b-delete">Delete this note</button>
+  </div>
+  <label for="editor">Note text</label>
+  <textarea id="editor" spellcheck="true"></textarea>
+</main>
+
+<main id="library-page" hidden>
+  <h1>Note Library</h1>
+  <div class="grid">
+    <label for="shelf">Shelf</label>
+    <select id="shelf"><option value="0">All notes</option><option value="1">Notes with recordings</option><option value="2">Deleted notes</option></select>
+    <label for="sort">Sort</label>
+    <select id="sort"><option value="0">Newest first</option><option value="1">Oldest first</option><option value="2">By name</option><option value="3">Longest first</option></select>
+    <label for="find">Find words</label>
+    <input id="find" type="search">
+  </div>
+  <p id="count"></p>
+  <ul id="notes" aria-label="Notes"></ul>
+  <button id="lib-back">Back to the note</button>
+</main>
+
+<main id="log-page" hidden>
+  <h1>Saved Notes Log</h1>
+  <p id="log-count"></p>
+  <ul id="log" aria-label="Saved Notes Log"></ul>
+  <button id="log-clear">Clear log</button>
+  <button id="log-back">Back to the note</button>
+</main>
+
+<main id="help-page" hidden>
+  <h1>Help</h1>
+  <p>Type a note. It saves by itself as you type. Each note is a plain text file in your Documents folder, in Voice Notes,
+  so any editor can open it.</p>
+  <h2>Dictating</h2>
+  <p>Choose Dictate (Control+D): the cursor goes to the note, then press the Windows key and H to start Windows voice typing.
+  Speak, and Windows types your words into the note. Press Windows+H again to stop. Windows voice typing works with NVDA,
+  JAWS and Narrator. If it is not on yet, Windows asks to turn it on the first time.</p>
+  <h2>Reading aloud and recordings</h2>
+  <p>Read aloud (Control+R) reads the note with a Windows voice; choose it again to stop. Record (Control+Shift+R) keeps a
+  recording with the note, and Play recording (Control+P) plays it.</p>
+  <h2>The Note Library</h2>
+  <p>Control+Shift+L. Three shelves: all notes, notes with recordings and deleted notes. Sort them, find words, and use the
+  buttons by each note to open, read aloud, delete or restore it. Control+Page Up and Control+Page Down go to the newer
+  or older note. The Saved Notes Log (Control+Shift+V) lists every save, delete and restore.</p>
+  <button id="help-back">Back to the note</button>
+</main>
+<script src="notes.js"></script>
+</body>
+</html>
