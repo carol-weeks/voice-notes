@@ -1,0 +1,8 @@
+body { font: 18px "Segoe UI", sans-serif; max-width: 56em; margin: 1em auto; padding: 0 1em; }
+.bar button, button { font: inherit; padding: .25em .6em; margin: .2em .2em .2em 0; }
+textarea { font: inherit; width: 100%; height: 55vh; box-sizing: border-box; padding: .4em; display: block; margin-top: .3em; }
+.grid { display: grid; grid-template-columns: max-content 1fr; gap: .5em 1em; align-items: center; margin: .5em 0; }
+select, input { font: inherit; padding: .25em .4em; }
+#notes li { margin: 1em 0; } #notes h2 { font-size: 1.1em; margin: 0; }
+.status { min-height: 1.4em; }
+@media (prefers-color-scheme: dark) { body, textarea, input, select { background: #111; color: #eee; } }
